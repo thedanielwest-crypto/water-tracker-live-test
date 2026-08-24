@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0ea5e9" />
+  <meta name="description" content="Track your daily water intake and get gentle reminders to stay hydrated." />
+  <title>Water Tracker</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <style>
+    :root {
+      --bg: #f0f9ff;
+      --surface: #ffffff;
+      --primary: #0ea5e9;
+      --primary-dark: #0284c7;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --shadow: 0 4px 20px rgba(14, 165, 233, 0.12);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1220;
+        --surface: #131c2e;
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --border: #263449;
+        --shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: max(16px, env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+    }
+    .app { width: 100%; max-width: 440px; }
+    header { text-align: center; margin: 12px 0 24px; }
+    header h1 { font-size: 1.6rem; display: flex; align-items: center; justify-content: center; gap: 8px; }
+    header p { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .card {
+      background: var(--surface);
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .progress-wrap { text-align: center; }
+    .ring { position: relative; width: 220px; height: 220px; margin: 0 auto 8px; }
+    .ring svg { transform: rotate(-90deg); width: 100%; height: 100%; }
+    .ring circle { fill: none; stroke-width: 16; stroke-linecap: round; }
+    .ring .track { stroke: var(--border); }
+    .ring .fill { stroke: var(--primary); transition: stroke-dashoffset 0.6s ease; }
+    .ring-label {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .ring-label .amount { font-size: 2rem; font-weight: 700; }
+    .ring-label .goal { color: var(--muted); font-size: 0.95rem; }
+    .ring-label .pct { color: var(--primary); font-weight: 600; margin-top: 4px; }
+    .quick-add { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; }
+    button {
+      font: inherit; cursor: pointer; border: none; border-radius: 14px;
+      padding: 14px 10px; font-weight: 600; transition: transform 0.08s ease, background 0.2s ease;
+    }
+    button:active { transform: scale(0.96); }
+    .btn-add { background: var(--primary); color: #fff; font-size: 1rem; }
+    .btn-add:hover { background: var(--primary-dark); }
+    .btn-add small { display: block; font-weight: 400; opacity: 0.85; font-size: 0.72rem; }
+    .btn-ghost { background: transparent; color: var(--primary); border: 1px solid var(--border); }
+    .row { display: flex; gap: 10px; margin-top: 12px; }
+    .row button { flex: 1; }
+    .btn-undo { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+    .btn-reset { background: transparent; color: #ef4444; border: 1px solid var(--border); }
+    .section-title { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 14px; }
+    .field { margin-bottom: 16px; }
+    .field label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    .field input, .field select {
+      width: 100%; font: inherit; padding: 12px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+    }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; }
+    .switch { position: relative; width: 52px; height: 30px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; inset: 0; background: var(--border); border-radius: 30px; transition: 0.2s; }
+    .slider::before {
+      content: ""; position: absolute; height: 24px; width: 24px; left: 3px; top: 3px;
+      background: #fff; border-radius: 50%; transition: 0.2s;
+    }
+    .switch input:checked + .slider { background: var(--primary); }
+    .switch input:checked + .slider::before { transform: translateX(22px); }
+    .status { font-size: 0.8rem; color: var(--muted); margin-top: 8px; min-height: 1em; }
+    footer { text-align: center; color: var(--muted); font-size: 0.78rem; margin: 16px 0; }
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(120%);
+      background: var(--text); color: var(--surface); padding: 12px 20px; border-radius: 12px;
+      font-size: 0.9rem; transition: transform 0.3s ease; z-index: 50;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>💧 Water Tracker</h1>
+      <p>Stay hydrated, one sip at a time.</p>
+    </header>
+
+    <section class="card progress-wrap">
+      <div class="ring">
+        <svg viewBox="0 0 240 240">
+          <circle class="track" cx="120" cy="120" r="104" />
+          <circle class="fill" id="ringFill" cx="120" cy="120" r="104" />
+        </svg>
+        <div class="ring-label">
+          <div class="amount" id="amount">0 ml</div>
+          <div class="goal" id="goalLabel">of 2000 ml</div>
+          <div class="pct" id="pct">0%</div>
+        </div>
+      </div>
+
+      <div class="quick-add">
+        <button class="btn-add" data-amount="150">+150<small>small glass</small></button>
+        <button class="btn-add" data-amount="250">+250<small>cup</small></button>
+        <button class="btn-add" data-amount="500">+500<small>bottle</small></button>
+      </div>
+
+      <div class="row">
+        <button class="btn-ghost" id="customBtn">Custom amount</button>
+      </div>
+      <div class="row">
+        <button class="btn-undo" id="undoBtn">Undo</button>
+        <button class="btn-reset" id="resetBtn">Reset day</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">Settings</div>
+      <div class="field">
+        <label for="goalInput">Daily goal (ml)</label>
+        <input type="number" id="goalInput" min="500" max="10000" step="50" value="2000" />
+      </div>
+
+      <div class="field toggle-row">
+        <div>
+          <label style="margin:0">Reminders</label>
+          <div style="font-size:0.78rem;color:var(--muted)">Nudge me to drink water</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="reminderToggle" />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="field" id="intervalField" style="display:none">
+        <label for="intervalInput">Remind me every</label>
+        <select id="intervalInput">
+          <option value="30">30 minutes</option>
+          <option value="60" selected>1 hour</option>
+          <option value="90">1.5 hours</option>
+          <option value="120">2 hours</option>
+          <option value="180">3 hours</option>
+        </select>
+      </div>
+      <div class="status" id="reminderStatus"></div>
+    </section>
+
+    <footer>
+      Data is stored locally on your device. WestWorks 💦
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STORE_KEY = "water-tracker-v1";
+    const RING_CIRCUMFERENCE = 2 * Math.PI * 104;
+
+    const el = (id) => document.getElementById(id);
+    const ringFill = el("ringFill");
+    ringFill.style.strokeDasharray = RING_CIRCUMFERENCE;
+
+    const todayKey = () => new Date().toISOString().slice(0, 10);
+
+    const defaultState = () => ({
+      date: todayKey(),
+      intake: 0,
+      history: [],          // list of amounts added today (for undo)
+      goal: 2000,
+      reminders: false,
+      intervalMin: 60,
+    });
+
+    function load() {
+      let state;
+      try {
+        state = JSON.parse(localStorage.getItem(STORE_KEY)) || defaultState();
+      } catch {
+        state = defaultState();
+      }
+      // New day → reset intake but keep preferences.
+      if (state.date !== todayKey()) {
+        state.date = todayKey();
+        state.intake = 0;
+        state.history = [];
+      }
+      return { ...defaultState(), ...state };
+    }
+
+    function save() {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    }
+
+    let state = load();
+    let reminderTimer = null;
+
+    function showToast(msg) {
+      const t = el("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    function render() {
+      const pct = Math.min(100, Math.round((state.intake / state.goal) * 100)) || 0;
+      el("amount").textContent = `${state.intake} ml`;
+      el("goalLabel").textContent = `of ${state.goal} ml`;
+      el("pct").textContent = `${pct}%`;
+      ringFill.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - Math.min(1, state.intake / state.goal));
+      el("goalInput").value = state.goal;
+      el("reminderToggle").checked = state.reminders;
+      el("intervalInput").value = String(state.intervalMin);
+      el("intervalField").style.display = state.reminders ? "block" : "none";
+    }
+
+    function addWater(amount) {
+      if (!amount || amount <= 0) return;
+      const reached = state.intake < state.goal && state.intake + amount >= state.goal;
+      state.intake += amount;
+      state.history.push(amount);
+      save();
+      render();
+      if (reached) {
+        showToast("🎉 Goal reached! Nice work.");
+      } else {
+        showToast(`Added ${amount} ml`);
+      }
+    }
+
+    // --- Quick add buttons ---
+    document.querySelectorAll(".btn-add").forEach((btn) => {
+      btn.addEventListener("click", () => addWater(Number(btn.dataset.amount)));
+    });
+
+    el("customBtn").addEventListener("click", () => {
+      const val = prompt("How much water? (ml)");
+      if (val === null) return;
+      const n = Math.round(Number(val));
+      if (Number.isFinite(n) && n > 0) addWater(n);
+      else showToast("Please enter a valid number.");
+    });
+
+    el("undoBtn").addEventListener("click", () => {
+      if (!state.history.length) return showToast("Nothing to undo.");
+      const last = state.history.pop();
+      state.intake = Math.max(0, state.intake - last);
+      save();
+      render();
+      showToast(`Removed ${last} ml`);
+    });
+
+    el("resetBtn").addEventListener("click", () => {
+      if (!confirm("Reset today's water intake to 0?")) return;
+      state.intake = 0;
+      state.history = [];
+      save();
+      render();
+      showToast("Day reset.");
+    });
+
+    el("goalInput").addEventListener("change", (e) => {
+      const n = Math.round(Number(e.target.value));
+      if (Number.isFinite(n) && n >= 500) {
+        state.goal = n;
+        save();
+        render();
+      }
+    });
+
+    // --- Reminders (Notification API + timer) ---
+    function scheduleReminders() {
+      clearInterval(reminderTimer);
+      reminderTimer = null;
+      if (!state.reminders) return;
+      const ms = state.intervalMin * 60 * 1000;
+      reminderTimer = setInterval(() => {
+        if (state.intake >= state.goal) return; // goal met, no nag
+        fireReminder();
+      }, ms);
+    }
+
+    function fireReminder() {
+      const remaining = Math.max(0, state.goal - state.intake);
+      const body = remaining > 0
+        ? `You have ${remaining} ml to go today. Time for a sip! 💧`
+        : "Great job staying hydrated today! 💧";
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification("Water Tracker", { body, icon: "icon.svg", tag: "water-reminder" });
+      } else {
+        showToast(body);
+      }
+    }
+
+    async function enableReminders() {
+      if (!("Notification" in window)) {
+        el("reminderStatus").textContent = "Notifications aren't supported here — you'll get on-screen nudges instead.";
+        return true;
+      }
+      if (Notification.permission === "granted") {
+        el("reminderStatus").textContent = "Reminders on. We'll nudge you to drink water.";
+        return true;
+      }
+      if (Notification.permission === "denied") {
+        el("reminderStatus").textContent = "Notifications are blocked. Enable them in your browser settings, or you'll get on-screen nudges.";
+        return true; // still allow toast-based reminders
+      }
+      const perm = await Notification.requestPermission();
+      el("reminderStatus").textContent = perm === "granted"
+        ? "Reminders on. We'll nudge you to drink water."
+        : "No notification permission — you'll get on-screen nudges instead.";
+      return true;
+    }
+
+    el("reminderToggle").addEventListener("change", async (e) => {
+      state.reminders = e.target.checked;
+      if (state.reminders) await enableReminders();
+      else el("reminderStatus").textContent = "";
+      save();
+      render();
+      scheduleReminders();
+    });
+
+    el("intervalInput").addEventListener("change", (e) => {
+      state.intervalMin = Number(e.target.value);
+      save();
+      scheduleReminders();
+    });
+
+    // --- Init ---
+    render();
+    if (state.reminders) { enableReminders(); scheduleReminders(); }
+
+    // Re-check the date when the app regains focus (e.g. left open overnight).
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        const fresh = load();
+        state = { ...state, date: fresh.date, intake: fresh.intake, history: fresh.history };
+        render();
+      }
+    });
+
+    // --- PWA service worker ---
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("service-worker.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
